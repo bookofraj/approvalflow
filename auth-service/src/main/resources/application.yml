@@ -19,6 +19,11 @@ management:
       exposure:
         include: health
 
+jwt:
+  # Insecure default for local development only. Always set JWT_SECRET anywhere else.
+  secret: ${JWT_SECRET:local-development-only-secret-do-not-deploy}
+  access-token-ttl: 15m
+
 # Demo users for local development. Set SEED_DEMO_DATA=false anywhere else.
 demo-data:
   enabled: ${SEED_DEMO_DATA:true}

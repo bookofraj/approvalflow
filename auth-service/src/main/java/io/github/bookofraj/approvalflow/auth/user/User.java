@@ -95,4 +95,17 @@ public class User {
     public Instant getCreatedAt() {
         return createdAt;
     }
+
+    public void setEnabled(boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    public void setManager(User manager) {
+        this.manager = manager;
+    }
+
+    public void setRoles(Set<Role> roles) {
+        this.roles.clear();
+        this.roles.addAll(roles);
+    }
 }

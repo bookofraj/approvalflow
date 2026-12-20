@@ -1,5 +1,6 @@
 package io.github.bookofraj.approvalflow.auth;
 
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -34,7 +35,7 @@ class AuthServiceApplicationTests {
 
     @Test
     void otherActuatorEndpointsAreNotExposed() throws Exception {
-        mockMvc.perform(get("/actuator/env"))
+        mockMvc.perform(get("/actuator/env").with(user("anyone")))
                 .andExpect(status().isNotFound());
     }
 }
