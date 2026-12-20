@@ -50,7 +50,7 @@ class AuthControllerTest extends ApiIntegrationTest {
         AuthUser user = jwtService.verifyAccessToken(JsonPath.read(body, "$.accessToken")).user();
         assertThat(user.email()).isEqualTo("alice@approvalflow.dev");
         assertThat(user.managerId())
-                .isEqualTo(users.findWithRolesByEmail("manager@approvalflow.dev").orElseThrow().getId());
+                .isEqualTo(users.findByEmail("manager@approvalflow.dev").orElseThrow().getId());
         assertThat(user.roles()).containsExactly("EMPLOYEE");
         assertThat(user.permissions()).containsExactlyInAnyOrder("EXPENSE_CREATE", "EXPENSE_VIEW_OWN");
     }

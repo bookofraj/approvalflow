@@ -67,12 +67,12 @@ class UserRepositoryTest {
 
     @Test
     void loadsUserWithRolesAndPermissionsInOneQuery() {
-        saveUser("carol@example.com", "MANAGER", "EMPLOYEE");
+        Long id = saveUser("carol@example.com", "MANAGER", "EMPLOYEE").getId();
         entityManager.flush();
         entityManager.clear();
         statistics.clear();
 
-        User carol = users.findWithRolesByEmail("carol@example.com").orElseThrow();
+        User carol = users.findWithRolesById(id).orElseThrow();
 
         assertThat(carol.getRoles()).flatExtracting(UserRepositoryTest::permissionNames)
                 .containsExactlyInAnyOrder(

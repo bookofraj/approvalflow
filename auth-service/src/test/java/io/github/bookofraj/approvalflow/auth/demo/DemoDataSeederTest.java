@@ -43,7 +43,7 @@ class DemoDataSeederTest {
         "bob@approvalflow.dev, EMPLOYEE, manager@approvalflow.dev"
     })
     void createsDemoUserOnStartup(String email, String expectedRoles, String expectedManager) {
-        User user = users.findWithRolesByEmail(email).orElseThrow();
+        User user = users.findByEmail(email).orElseThrow();
 
         assertThat(user.getRoles()).extracting(Role::getName)
                 .containsExactlyInAnyOrder(expectedRoles.split(" "));

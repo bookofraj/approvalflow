@@ -24,6 +24,9 @@ jwt:
   secret: ${JWT_SECRET:local-development-only-secret-do-not-deploy}
   access-token-ttl: 15m
 
+refresh-token:
+  ttl: 7d
+
 # Demo users for local development. Set SEED_DEMO_DATA=false anywhere else.
 demo-data:
   enabled: ${SEED_DEMO_DATA:true}

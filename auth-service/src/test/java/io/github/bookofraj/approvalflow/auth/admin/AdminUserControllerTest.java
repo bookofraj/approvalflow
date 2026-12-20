@@ -274,7 +274,7 @@ class AdminUserControllerTest extends ApiIntegrationTest {
     }
 
     private long demoUserId(String demoUser) {
-        return users.findWithRolesByEmail(demoUser + "@approvalflow.dev").orElseThrow().getId();
+        return users.findByEmail(demoUser + "@approvalflow.dev").orElseThrow().getId();
     }
 
     private static String uniqueEmail() {

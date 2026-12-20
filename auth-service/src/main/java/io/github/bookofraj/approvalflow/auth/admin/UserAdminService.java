@@ -1,5 +1,6 @@
 package io.github.bookofraj.approvalflow.auth.admin;
 
+import io.github.bookofraj.approvalflow.auth.token.TokenService;
 import io.github.bookofraj.approvalflow.auth.user.Role;
 import io.github.bookofraj.approvalflow.auth.user.RoleRepository;
 import io.github.bookofraj.approvalflow.auth.user.User;
@@ -24,11 +25,14 @@ public class UserAdminService {
     private final UserRepository users;
     private final RoleRepository roles;
     private final PasswordEncoder passwordEncoder;
+    private final TokenService tokenService;
 
-    UserAdminService(UserRepository users, RoleRepository roles, PasswordEncoder passwordEncoder) {
+    UserAdminService(
+            UserRepository users, RoleRepository roles, PasswordEncoder passwordEncoder, TokenService tokenService) {
         this.users = users;
         this.roles = roles;
         this.passwordEncoder = passwordEncoder;
+        this.tokenService = tokenService;
     }
 
     @Transactional(readOnly = true)
@@ -72,12 +76,17 @@ public class UserAdminService {
         return UserResponse.from(user);
     }
 
+    /** Enables or disables a user. Disabling also revokes their refresh tokens. */
     public UserResponse updateEnabled(Long id, boolean enabled, Long currentUserId) {
-        User user = getUser(id);
+        // Locked, so a login or refresh running right now can't add a token after the others are revoked.
+        User user = users.lockById(id).orElseThrow(() -> new UserNotFoundException(id));
         if (id.equals(currentUserId) && !enabled) {
             throw new UserConflictException("You cannot disable your own account");
         }
         user.setEnabled(enabled);
+        if (!enabled) {
+            tokenService.revokeAll(id);
+        }
         return UserResponse.from(user);
     }
 

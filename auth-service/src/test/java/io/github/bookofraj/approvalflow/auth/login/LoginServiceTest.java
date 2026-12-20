@@ -6,13 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-import io.github.bookofraj.approvalflow.auth.config.JwtProperties;
+import io.github.bookofraj.approvalflow.auth.token.TokenService;
 import io.github.bookofraj.approvalflow.auth.user.User;
 import io.github.bookofraj.approvalflow.auth.user.UserRepository;
-import io.github.bookofraj.approvalflow.security.JwtService;
-import java.time.Duration;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -23,24 +22,37 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 class LoginServiceTest {
 
     private final UserRepository users = mock();
+    private final TokenService tokenService = mock();
     private final PasswordEncoder passwordEncoder = spy(new BCryptPasswordEncoder(4));
-    private final LoginService loginService = new LoginService(
-            users, passwordEncoder, mock(JwtService.class), new JwtProperties("unused", Duration.ofMinutes(15)));
+    private final LoginService loginService = new LoginService(users, passwordEncoder, tokenService);
 
     @Test
     void unknownEmailStillRunsOnePasswordComparison() {
-        when(users.findWithRolesByEmail("nobody@example.com")).thenReturn(Optional.empty());
+        when(users.findByEmail("nobody@example.com")).thenReturn(Optional.empty());
 
         assertLoginFailsAfterOneComparison("nobody@example.com", "any-password");
+        verifyNoInteractions(tokenService);
+    }
+
+    @Test
+    void wrongPasswordNeverReachesTheTokenService() {
+        existingUser();
+
+        assertLoginFailsAfterOneComparison("carol@example.com", "wrong");
+        verifyNoInteractions(tokenService);
     }
 
     @Test
     void disabledUserStillRunsOnePasswordComparison() {
-        User disabled = new User("carol@example.com", "Carol", passwordEncoder.encode("secret"), null, Set.of());
-        disabled.setEnabled(false);
-        when(users.findWithRolesByEmail("carol@example.com")).thenReturn(Optional.of(disabled));
+        existingUser();
+        when(tokenService.startFamily(any())).thenReturn(Optional.empty());
 
         assertLoginFailsAfterOneComparison("carol@example.com", "secret");
+    }
+
+    private void existingUser() {
+        User carol = new User("carol@example.com", "Carol", passwordEncoder.encode("secret"), null, Set.of());
+        when(users.findByEmail("carol@example.com")).thenReturn(Optional.of(carol));
     }
 
     private void assertLoginFailsAfterOneComparison(String email, String password) {

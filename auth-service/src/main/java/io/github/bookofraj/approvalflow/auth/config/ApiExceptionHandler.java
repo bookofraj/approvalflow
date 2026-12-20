@@ -4,6 +4,7 @@ import io.github.bookofraj.approvalflow.auth.admin.InvalidUserRequestException;
 import io.github.bookofraj.approvalflow.auth.admin.UserConflictException;
 import io.github.bookofraj.approvalflow.auth.admin.UserNotFoundException;
 import io.github.bookofraj.approvalflow.auth.login.InvalidCredentialsException;
+import io.github.bookofraj.approvalflow.auth.token.InvalidRefreshTokenException;
 import java.util.Map;
 import java.util.TreeMap;
 import org.springframework.http.HttpHeaders;
@@ -24,6 +25,11 @@ class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler
     ProblemDetail handle(InvalidCredentialsException e) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
+    }
+
+    @ExceptionHandler
+    ProblemDetail handle(InvalidRefreshTokenException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, e.getMessage());
     }
 
