@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: expense-service
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/expense_db}
+    username: ${DB_USERNAME:approvalflow}
+    password: ${DB_PASSWORD:approvalflow}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate # Flyway owns the schema
+
+server:
+  port: ${SERVER_PORT:8082}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+jwt:
+  # Must match auth-service. Insecure default for local development only. Always set JWT_SECRET anywhere else.
+  secret: ${JWT_SECRET:local-development-only-secret-do-not-deploy}
