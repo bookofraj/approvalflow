@@ -34,8 +34,9 @@ eureka:
     prefer-ip-address: true # Host names often can't be resolved from other machines or containers
 
 jwt:
-  # Insecure default for local development only. Always set JWT_SECRET anywhere else.
-  secret: ${JWT_SECRET:local-development-only-secret-do-not-deploy}
+  # PEM keys. Without a private key, a new one is generated at every start.
+  private-key: ${JWT_PRIVATE_KEY:}
+  previous-public-key: ${JWT_PREVIOUS_PUBLIC_KEY:}
   access-token-ttl: 15m
 
 refresh-token:

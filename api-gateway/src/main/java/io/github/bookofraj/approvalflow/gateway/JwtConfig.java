@@ -1,8 +1,8 @@
 package io.github.bookofraj.approvalflow.gateway;
 
-import io.github.bookofraj.approvalflow.security.JwtService;
+import io.github.bookofraj.approvalflow.security.JwksClient;
+import io.github.bookofraj.approvalflow.security.JwtVerifier;
 import java.time.Clock;
-import java.time.Duration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -10,8 +10,8 @@ import org.springframework.context.annotation.Configuration;
 class JwtConfig {
 
     @Bean
-    JwtService jwtService(JwtProperties properties) {
-        // The lifetime only matters when issuing tokens, and the gateway only verifies them.
-        return new JwtService(properties.secret(), Duration.ZERO, Clock.systemUTC());
+    JwtVerifier jwtVerifier(JwtProperties properties) {
+        Clock clock = Clock.systemUTC();
+        return new JwtVerifier(new JwksClient(properties.jwksUrl(), clock), clock);
     }
 }

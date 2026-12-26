@@ -1,6 +1,6 @@
 # The whole system: docker compose up --build
 # Only the infrastructure, for running the apps from an IDE: docker compose up -d postgres redis
-# Credentials and JWT_SECRET are development defaults; override them in .env.
+# Credentials are development defaults; override them in .env.
 name: approvalflow
 
 x-app: &app
@@ -11,7 +11,7 @@ x-app-environment: &app-environment
   # Look for new instances every 5 seconds instead of 30, so the system is usable soon after it starts.
   EUREKA_CLIENT_REGISTRYFETCHINTERVALSECONDS: 5
   SPRING_CLOUD_LOADBALANCER_CACHE_TTL: 5s
-  JWT_SECRET: ${JWT_SECRET:-local-development-only-secret-do-not-deploy}
+  JWKS_URL: http://auth-service:8081/.well-known/jwks.json
 
 x-app-healthcheck: &app-healthcheck
   interval: 5s
@@ -75,6 +75,9 @@ services:
       DB_USERNAME: ${DB_USERNAME:-approvalflow}
       DB_PASSWORD: ${DB_PASSWORD:-approvalflow}
       REDIS_HOST: redis
+      # Empty means that a new key is generated at every start.
+      JWT_PRIVATE_KEY: ${JWT_PRIVATE_KEY:-}
+      JWT_PREVIOUS_PUBLIC_KEY: ${JWT_PREVIOUS_PUBLIC_KEY:-}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
       SEED_PASSWORD: ${SEED_PASSWORD:-Password@123}
     depends_on:

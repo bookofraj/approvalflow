@@ -1,7 +1,8 @@
 package io.github.bookofraj.approvalflow.gateway;
 
 import io.github.bookofraj.approvalflow.security.InvalidTokenException;
-import io.github.bookofraj.approvalflow.security.JwtService;
+import io.github.bookofraj.approvalflow.security.JwtVerifier;
+import io.github.bookofraj.approvalflow.security.KeysUnavailableException;
 import io.github.bookofraj.approvalflow.security.TokenBlacklist;
 import io.github.bookofraj.approvalflow.security.VerifiedToken;
 import org.slf4j.Logger;
@@ -23,7 +24,8 @@ import reactor.core.publisher.Mono;
  * Lets a request through only with a valid access token that hasn't been revoked by a logout.
  *
  * <p>Routes marked {@link RouteConfig#PUBLIC} are exempt. If Redis is down nobody can tell whether a
- * token was revoked, so the request is refused with 503 rather than let through.
+ * token was revoked, so the request is refused with 503 rather than let through. The same goes for a
+ * token whose public key can't be fetched.
  */
 @Component
 class AccessTokenFilter implements GlobalFilter, Ordered {
@@ -34,11 +36,11 @@ class AccessTokenFilter implements GlobalFilter, Ordered {
     private static final Logger log = LoggerFactory.getLogger(AccessTokenFilter.class);
     private static final String BEARER_PREFIX = "Bearer ";
 
-    private final JwtService jwtService;
+    private final JwtVerifier jwtVerifier;
     private final ReactiveStringRedisTemplate redis;
 
-    AccessTokenFilter(JwtService jwtService, ReactiveStringRedisTemplate redis) {
-        this.jwtService = jwtService;
+    AccessTokenFilter(JwtVerifier jwtVerifier, ReactiveStringRedisTemplate redis) {
+        this.jwtVerifier = jwtVerifier;
         this.redis = redis;
     }
 
@@ -58,30 +60,37 @@ class AccessTokenFilter implements GlobalFilter, Ordered {
         if (header == null || !header.startsWith(BEARER_PREFIX)) {
             return unauthorized(exchange);
         }
-        VerifiedToken token;
-        try {
-            token = jwtService.verifyAccessToken(header.substring(BEARER_PREFIX.length()));
-        } catch (InvalidTokenException e) {
-            log.debug("Rejecting invalid access token", e);
-            return unauthorized(exchange);
-        }
-        return isRevoked(token).flatMap(revoked -> {
-            if (revoked) {
-                return unauthorized(exchange);
-            }
-            exchange.getAttributes().put(USER_ID_ATTRIBUTE, token.user().id());
-            return chain.filter(exchange);
-        });
+        return verify(header.substring(BEARER_PREFIX.length()), exchange)
+                .flatMap(token -> isRevoked(token).flatMap(revoked -> {
+                    if (revoked) {
+                        return unauthorized(exchange);
+                    }
+                    exchange.getAttributes().put(USER_ID_ATTRIBUTE, token.user().id());
+                    return chain.filter(exchange);
+                }));
+    }
+
+    private Mono<VerifiedToken> verify(String token, ServerWebExchange exchange) {
+        return Mono.fromFuture(() -> jwtVerifier.verifyAccessTokenAsync(token))
+                .onErrorResume(InvalidTokenException.class, e -> {
+                    log.debug("Rejecting invalid access token", e);
+                    return unauthorized(exchange);
+                })
+                .onErrorMap(KeysUnavailableException.class, AccessTokenFilter::cannotCheck);
     }
 
     private Mono<Boolean> isRevoked(VerifiedToken token) {
         return redis.hasKey(TokenBlacklist.key(token.tokenId()))
                 .doOnError(e -> log.error("Could not check the token blacklist", e))
-                .onErrorMap(e -> new ResponseStatusException(
-                        HttpStatus.SERVICE_UNAVAILABLE, "Access tokens can't be checked right now. Try again later", e));
+                .onErrorMap(AccessTokenFilter::cannotCheck);
     }
 
-    private static Mono<Void> unauthorized(ServerWebExchange exchange) {
+    private static ResponseStatusException cannotCheck(Throwable cause) {
+        return new ResponseStatusException(
+                HttpStatus.SERVICE_UNAVAILABLE, "Access tokens can't be checked right now. Try again later", cause);
+    }
+
+    private static <T> Mono<T> unauthorized(ServerWebExchange exchange) {
         exchange.getResponse().getHeaders().set(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
         return Mono.error(new ResponseStatusException(HttpStatus.UNAUTHORIZED, "A valid access token is required"));
     }

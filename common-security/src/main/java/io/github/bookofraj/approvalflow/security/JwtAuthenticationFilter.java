@@ -21,6 +21,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
  * <p>A missing or invalid token leaves the request anonymous. The authorization rules then reject it
  * with 401 on protected endpoints, while public ones such as login keep working.
  *
+ * <p>If the token can't be checked because the public keys are unavailable, the response is a 503.
+ *
  * <p>The principal is the {@link AuthUser}. The authentication's details hold the {@link VerifiedToken},
  * which logout needs in order to revoke it.
  */
@@ -28,10 +30,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
 
-    private final JwtService jwtService;
+    private final JwtVerifier jwtVerifier;
+    private final ProblemDetailSecurityHandler problemHandler;
 
-    public JwtAuthenticationFilter(JwtService jwtService) {
-        this.jwtService = jwtService;
+    public JwtAuthenticationFilter(JwtVerifier jwtVerifier, ProblemDetailSecurityHandler problemHandler) {
+        this.jwtVerifier = jwtVerifier;
+        this.problemHandler = problemHandler;
     }
 
     @Override
@@ -39,14 +43,19 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             throws ServletException, IOException {
         String header = request.getHeader(HttpHeaders.AUTHORIZATION);
         if (header != null && header.startsWith(BEARER_PREFIX)) {
-            authenticate(header.substring(BEARER_PREFIX.length()));
+            try {
+                authenticate(header.substring(BEARER_PREFIX.length()));
+            } catch (KeysUnavailableException e) {
+                problemHandler.handleUnverifiable(request, response);
+                return;
+            }
         }
         chain.doFilter(request, response);
     }
 
     private void authenticate(String token) {
         try {
-            VerifiedToken verifiedToken = jwtService.verifyAccessToken(token);
+            VerifiedToken verifiedToken = jwtVerifier.verifyAccessToken(token);
             AuthUser user = verifiedToken.user();
             UsernamePasswordAuthenticationToken authentication =
                     UsernamePasswordAuthenticationToken.authenticated(user, null, authorities(user));

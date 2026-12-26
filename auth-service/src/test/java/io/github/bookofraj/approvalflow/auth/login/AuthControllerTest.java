@@ -13,10 +13,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.jayway.jsonpath.JsonPath;
 import io.github.bookofraj.approvalflow.auth.ApiIntegrationTest;
 import io.github.bookofraj.approvalflow.auth.config.JwtProperties;
+import io.github.bookofraj.approvalflow.auth.config.SigningKeys;
 import io.github.bookofraj.approvalflow.auth.user.User;
 import io.github.bookofraj.approvalflow.auth.user.UserRepository;
 import io.github.bookofraj.approvalflow.security.AuthUser;
-import io.github.bookofraj.approvalflow.security.JwtService;
+import io.github.bookofraj.approvalflow.security.JwtIssuer;
+import io.github.bookofraj.approvalflow.security.JwtVerifier;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Set;
@@ -28,7 +30,13 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 class AuthControllerTest extends ApiIntegrationTest {
 
     @Autowired
-    private JwtService jwtService;
+    private JwtIssuer jwtIssuer;
+
+    @Autowired
+    private JwtVerifier jwtVerifier;
+
+    @Autowired
+    private SigningKeys signingKeys;
 
     @Autowired
     private JwtProperties jwtProperties;
@@ -47,7 +55,7 @@ class AuthControllerTest extends ApiIntegrationTest {
                 .andExpect(jsonPath("$.expiresIn").value(900))
                 .andReturn().getResponse().getContentAsString();
 
-        AuthUser user = jwtService.verifyAccessToken(JsonPath.read(body, "$.accessToken")).user();
+        AuthUser user = jwtVerifier.verifyAccessToken(JsonPath.read(body, "$.accessToken")).user();
         assertThat(user.email()).isEqualTo("alice@approvalflow.dev");
         assertThat(user.managerId())
                 .isEqualTo(users.findByEmail("manager@approvalflow.dev").orElseThrow().getId());
@@ -122,11 +130,11 @@ class AuthControllerTest extends ApiIntegrationTest {
     void meWithExpiredTokenIsUnauthorized() throws Exception {
         AuthUser alice = new AuthUser(4L, "alice@approvalflow.dev", "Alice", null, Set.of(), Set.of());
         Clock anHourAgo = Clock.offset(Clock.systemUTC(), Duration.ofHours(-1));
-        String expired = new JwtService(jwtProperties.secret(), jwtProperties.accessTokenTtl(), anHourAgo)
+        String expired = new JwtIssuer(signingKeys.current(), jwtProperties.accessTokenTtl(), anHourAgo)
                 .issueAccessToken(alice);
 
         mockMvc.perform(get("/api/auth/me").with(bearer(expired))).andExpect(status().isUnauthorized());
-        mockMvc.perform(get("/api/auth/me").with(bearer(jwtService.issueAccessToken(alice))))
+        mockMvc.perform(get("/api/auth/me").with(bearer(jwtIssuer.issueAccessToken(alice))))
                 .andExpect(status().isOk());
     }
 

@@ -27,5 +27,5 @@ eureka:
     prefer-ip-address: true # Host names often can't be resolved from other machines or containers
 
 jwt:
-  # Must match auth-service. Insecure default for local development only. Always set JWT_SECRET anywhere else.
-  secret: ${JWT_SECRET:local-development-only-secret-do-not-deploy}
+  # auth-service's public keys, which verify access tokens but can't issue any
+  jwks-url: ${JWKS_URL:http://localhost:8081/.well-known/jwks.json}

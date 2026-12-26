@@ -6,7 +6,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import io.github.bookofraj.approvalflow.auth.ApiIntegrationTest;
-import io.github.bookofraj.approvalflow.security.JwtService;
+import io.github.bookofraj.approvalflow.security.JwtVerifier;
 import io.github.bookofraj.approvalflow.security.TokenBlacklist;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
@@ -25,7 +25,7 @@ class LogoutTest extends ApiIntegrationTest {
     private StringRedisTemplate redis;
 
     @Autowired
-    private JwtService jwtService;
+    private JwtVerifier jwtVerifier;
 
     @Test
     void logoutBlacklistsTheAccessTokenUntilItExpires() throws Exception {
@@ -131,7 +131,7 @@ class LogoutTest extends ApiIntegrationTest {
     }
 
     private String blacklistKey(Session session) {
-        return TokenBlacklist.key(jwtService.verifyAccessToken(session.accessToken()).tokenId());
+        return TokenBlacklist.key(jwtVerifier.verifyAccessToken(session.accessToken()).tokenId());
     }
 
     private record Session(String accessToken, String refreshToken) {

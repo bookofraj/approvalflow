@@ -1,7 +1,10 @@
 package io.github.bookofraj.approvalflow.gateway;
 
 import io.github.bookofraj.approvalflow.security.AuthUser;
-import io.github.bookofraj.approvalflow.security.JwtService;
+import io.github.bookofraj.approvalflow.security.JwksTestServer;
+import io.github.bookofraj.approvalflow.security.JwtIssuer;
+import io.github.bookofraj.approvalflow.security.RsaKeys;
+import java.security.KeyPair;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Set;
@@ -23,17 +26,17 @@ abstract class GatewayTest {
     protected static final StubService AUTH_SERVICE = new StubService("auth-service");
     protected static final StubService EXPENSE_SERVICE = new StubService("expense-service");
 
+    private static final KeyPair KEY_PAIR = RsaKeys.generate();
+    private static final JwksTestServer JWKS_SERVER = new JwksTestServer(KEY_PAIR);
     private static final Duration TOKEN_TTL = Duration.ofMinutes(15);
 
     @Autowired
     protected WebTestClient client;
 
-    @Autowired
-    private JwtProperties jwtProperties;
-
     /** Replaces Eureka with a fixed list, so {@code lb://} routes work as they do in production. */
     @DynamicPropertySource
     static void registerStubServices(DynamicPropertyRegistry registry) {
+        registry.add("jwt.jwks-url", JWKS_SERVER::url);
         String instances = "spring.cloud.discovery.client.simple.instances.";
         registry.add(instances + "auth-service[0].uri", AUTH_SERVICE::uri);
         registry.add(instances + "expense-service[0].uri", EXPENSE_SERVICE::uri);
@@ -45,16 +48,16 @@ abstract class GatewayTest {
         EXPENSE_SERVICE.requests().clear();
     }
 
-    protected String tokenFor(long userId) {
+    protected static String tokenFor(long userId) {
         return issueToken(userId, Clock.systemUTC());
     }
 
-    protected String expiredTokenFor(long userId) {
+    protected static String expiredTokenFor(long userId) {
         return issueToken(userId, Clock.offset(Clock.systemUTC(), TOKEN_TTL.plusMinutes(1).negated()));
     }
 
-    private String issueToken(long userId, Clock clock) {
-        return new JwtService(jwtProperties.secret(), TOKEN_TTL, clock).issueAccessToken(
+    private static String issueToken(long userId, Clock clock) {
+        return new JwtIssuer(KEY_PAIR, TOKEN_TTL, clock).issueAccessToken(
                 new AuthUser(userId, "user@example.com", "User", null, Set.of(), Set.of()));
     }
 

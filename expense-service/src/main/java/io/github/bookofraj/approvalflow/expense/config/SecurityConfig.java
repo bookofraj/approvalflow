@@ -1,11 +1,11 @@
 package io.github.bookofraj.approvalflow.expense.config;
 
+import io.github.bookofraj.approvalflow.security.JwksClient;
 import io.github.bookofraj.approvalflow.security.JwtAuthenticationFilter;
-import io.github.bookofraj.approvalflow.security.JwtService;
+import io.github.bookofraj.approvalflow.security.JwtVerifier;
 import io.github.bookofraj.approvalflow.security.ProblemDetailSecurityHandler;
 import jakarta.servlet.DispatcherType;
 import java.time.Clock;
-import java.time.Duration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -22,7 +22,7 @@ import tools.jackson.databind.json.JsonMapper;
 class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService, JsonMapper jsonMapper) {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtVerifier jwtVerifier, JsonMapper jsonMapper) {
         ProblemDetailSecurityHandler problemHandler = new ProblemDetailSecurityHandler(jsonMapper);
         return http
                 // Tokens travel in a header, not a cookie, so browsers can't be tricked into sending them.
@@ -38,14 +38,14 @@ class SecurityConfig {
                         .authenticationEntryPoint(problemHandler)
                         .accessDeniedHandler(problemHandler))
                 // Created here rather than as a bean, so Boot doesn't also register it as a plain servlet filter.
-                .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(
+                        new JwtAuthenticationFilter(jwtVerifier, problemHandler), UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 
     @Bean
-    JwtService jwtService(JwtProperties properties, Clock clock) {
-        // The lifetime only matters when issuing tokens, and this service only verifies them.
-        return new JwtService(properties.secret(), Duration.ZERO, clock);
+    JwtVerifier jwtVerifier(JwtProperties properties, Clock clock) {
+        return new JwtVerifier(new JwksClient(properties.jwksUrl(), clock), clock);
     }
 
     @Bean

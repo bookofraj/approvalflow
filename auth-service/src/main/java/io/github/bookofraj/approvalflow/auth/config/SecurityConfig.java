@@ -1,7 +1,8 @@
 package io.github.bookofraj.approvalflow.auth.config;
 
 import io.github.bookofraj.approvalflow.security.JwtAuthenticationFilter;
-import io.github.bookofraj.approvalflow.security.JwtService;
+import io.github.bookofraj.approvalflow.security.JwtIssuer;
+import io.github.bookofraj.approvalflow.security.JwtVerifier;
 import io.github.bookofraj.approvalflow.security.ProblemDetailSecurityHandler;
 import jakarta.servlet.DispatcherType;
 import java.time.Clock;
@@ -23,7 +24,7 @@ import tools.jackson.databind.json.JsonMapper;
 class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService, JsonMapper jsonMapper) {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, JwtVerifier jwtVerifier, JsonMapper jsonMapper) {
         ProblemDetailSecurityHandler problemHandler = new ProblemDetailSecurityHandler(jsonMapper);
         return http
                 // Tokens travel in a header, not a cookie, so browsers can't be tricked into sending them.
@@ -34,19 +35,25 @@ class SecurityConfig {
                         // The original request was already authorized; this is Tomcat rendering its error.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/auth/refresh").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/.well-known/jwks.json").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(problemHandler)
                         .accessDeniedHandler(problemHandler))
                 // Created here rather than as a bean, so Boot doesn't also register it as a plain servlet filter.
-                .addFilterBefore(new JwtAuthenticationFilter(jwtService), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(
+                        new JwtAuthenticationFilter(jwtVerifier, problemHandler), UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 
     @Bean
-    JwtService jwtService(JwtProperties properties, Clock clock) {
-        return new JwtService(properties.secret(), properties.accessTokenTtl(), clock);
+    JwtIssuer jwtIssuer(SigningKeys signingKeys, JwtProperties properties, Clock clock) {
+        return new JwtIssuer(signingKeys.current(), properties.accessTokenTtl(), clock);
+    }
+
+    @Bean
+    JwtVerifier jwtVerifier(SigningKeys signingKeys, Clock clock) {
+        return new JwtVerifier(signingKeys, clock);
     }
 
     @Bean

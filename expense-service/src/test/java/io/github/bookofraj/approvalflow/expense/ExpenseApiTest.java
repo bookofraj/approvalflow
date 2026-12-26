@@ -5,9 +5,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import io.github.bookofraj.approvalflow.expense.config.JwtProperties;
 import io.github.bookofraj.approvalflow.security.AuthUser;
-import io.github.bookofraj.approvalflow.security.JwtService;
+import io.github.bookofraj.approvalflow.security.JwksTestServer;
+import io.github.bookofraj.approvalflow.security.JwtIssuer;
+import io.github.bookofraj.approvalflow.security.RsaKeys;
+import java.security.KeyPair;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.Set;
@@ -19,6 +21,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.junit.jupiter.Testcontainers;
@@ -33,6 +37,11 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 @Testcontainers(disabledWithoutDocker = true)
 abstract class ExpenseApiTest {
 
+    // Stand in for auth-service: one issues the tokens, the other publishes the key that verifies them.
+    private static final KeyPair KEY_PAIR = RsaKeys.generate();
+    private static final JwtIssuer ISSUER = new JwtIssuer(KEY_PAIR, Duration.ofMinutes(15), Clock.systemUTC());
+    private static final JwksTestServer JWKS_SERVER = new JwksTestServer(KEY_PAIR);
+
     private static final AtomicLong NEXT_USER_ID = new AtomicLong(1);
 
     private static final Set<String> EMPLOYEE = Set.of("EXPENSE_CREATE", "EXPENSE_VIEW_OWN");
@@ -43,15 +52,17 @@ abstract class ExpenseApiTest {
     @Autowired
     protected MockMvc mockMvc;
 
-    @Autowired
-    private JwtProperties jwtProperties;
-
     protected AuthUser manager;
     protected AuthUser otherManager;
     protected AuthUser alice;
     protected AuthUser bob;
     protected AuthUser finance;
     protected AuthUser admin;
+
+    @DynamicPropertySource
+    static void useJwksServer(DynamicPropertyRegistry registry) {
+        registry.add("jwt.jwks-url", JWKS_SERVER::url);
+    }
 
     @BeforeEach
     void createUsers() {
@@ -95,9 +106,7 @@ abstract class ExpenseApiTest {
         return JsonPath.<Number>read(body, "$.id").longValue();
     }
 
-    private String bearer(AuthUser user) {
-        // The service's own JwtService only verifies tokens, so tests issue them the way auth-service does.
-        JwtService issuer = new JwtService(jwtProperties.secret(), Duration.ofMinutes(15), Clock.systemUTC());
-        return "Bearer " + issuer.issueAccessToken(user);
+    private static String bearer(AuthUser user) {
+        return "Bearer " + ISSUER.issueAccessToken(user);
     }
 }

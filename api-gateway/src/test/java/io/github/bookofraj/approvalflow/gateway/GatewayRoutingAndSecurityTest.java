@@ -2,7 +2,7 @@ package io.github.bookofraj.approvalflow.gateway;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.bookofraj.approvalflow.security.JwtService;
+import io.github.bookofraj.approvalflow.security.JwtVerifier;
 import io.github.bookofraj.approvalflow.security.TokenBlacklist;
 import java.util.ArrayList;
 import java.util.List;
@@ -29,7 +29,7 @@ class GatewayRoutingAndSecurityTest extends GatewayTest {
     private ReactiveStringRedisTemplate redis;
 
     @Autowired
-    private JwtService jwtService;
+    private JwtVerifier jwtVerifier;
 
     /** Gives every test full rate limit buckets and an empty blacklist. */
     @BeforeEach
@@ -80,7 +80,7 @@ class GatewayRoutingAndSecurityTest extends GatewayTest {
     void blacklistedTokenIsRejectedWhileTheUsersOtherTokensWork() {
         String loggedOut = tokenFor(1);
         String other = tokenFor(1);
-        String key = TokenBlacklist.key(jwtService.verifyAccessToken(loggedOut).tokenId());
+        String key = TokenBlacklist.key(jwtVerifier.verifyAccessToken(loggedOut).tokenId());
         redis.opsForValue().set(key, "revoked").block();
 
         expectUnauthorized(getWithToken("/api/expenses", loggedOut));
@@ -89,9 +89,10 @@ class GatewayRoutingAndSecurityTest extends GatewayTest {
         getWithToken("/api/expenses", other).expectStatus().isOk();
     }
 
-    @Test
-    void unknownPathIsNotFound() {
-        getWithToken("/api/unknown", tokenFor(1))
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/unknown", "/.well-known/jwks.json"})
+    void otherPathsAreNotFound(String path) {
+        getWithToken(path, tokenFor(1))
                 .expectStatus().isNotFound()
                 .expectHeader().contentType(MediaType.APPLICATION_PROBLEM_JSON);
     }

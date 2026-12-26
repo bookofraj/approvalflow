@@ -14,7 +14,7 @@ import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Writes 401 and 403 responses in the same {@link ProblemDetail} format as every other error. */
+/** Writes 401, 403 and 503 responses in the same {@link ProblemDetail} format as every other error. */
 public class ProblemDetailSecurityHandler implements AuthenticationEntryPoint, AccessDeniedHandler {
 
     private final JsonMapper jsonMapper;
@@ -34,6 +34,12 @@ public class ProblemDetailSecurityHandler implements AuthenticationEntryPoint, A
     public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException e)
             throws IOException {
         write(request, response, HttpStatus.FORBIDDEN, "You do not have permission to do this");
+    }
+
+    /** For a token that may be valid but can't be checked right now. */
+    void handleUnverifiable(HttpServletRequest request, HttpServletResponse response) throws IOException {
+        write(request, response, HttpStatus.SERVICE_UNAVAILABLE,
+                "Access tokens can't be checked right now. Try again later");
     }
 
     private void write(HttpServletRequest request, HttpServletResponse response, HttpStatus status, String detail)

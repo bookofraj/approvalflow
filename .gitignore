@@ -14,3 +14,4 @@ target/
 
 # Local environment overrides and secrets
 .env
+*.pem

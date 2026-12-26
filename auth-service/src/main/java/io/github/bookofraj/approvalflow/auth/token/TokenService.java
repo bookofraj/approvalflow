@@ -7,7 +7,7 @@ import io.github.bookofraj.approvalflow.auth.user.Role;
 import io.github.bookofraj.approvalflow.auth.user.User;
 import io.github.bookofraj.approvalflow.auth.user.UserRepository;
 import io.github.bookofraj.approvalflow.security.AuthUser;
-import io.github.bookofraj.approvalflow.security.JwtService;
+import io.github.bookofraj.approvalflow.security.JwtIssuer;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -40,7 +40,7 @@ public class TokenService {
 
     private final UserRepository users;
     private final RefreshTokenRepository refreshTokens;
-    private final JwtService jwtService;
+    private final JwtIssuer jwtIssuer;
     private final JwtProperties jwtProperties;
     private final RefreshTokenProperties refreshTokenProperties;
     private final Clock clock;
@@ -49,13 +49,13 @@ public class TokenService {
     TokenService(
             UserRepository users,
             RefreshTokenRepository refreshTokens,
-            JwtService jwtService,
+            JwtIssuer jwtIssuer,
             JwtProperties jwtProperties,
             RefreshTokenProperties refreshTokenProperties,
             Clock clock) {
         this.users = users;
         this.refreshTokens = refreshTokens;
-        this.jwtService = jwtService;
+        this.jwtIssuer = jwtIssuer;
         this.jwtProperties = jwtProperties;
         this.refreshTokenProperties = refreshTokenProperties;
         this.clock = clock;
@@ -138,7 +138,7 @@ public class TokenService {
                 user.getId(), hash(refreshToken), familyId, now, now.plus(refreshTokenProperties.ttl())));
 
         return new TokenResponse(
-                jwtService.issueAccessToken(toAuthUser(user)),
+                jwtIssuer.issueAccessToken(toAuthUser(user)),
                 refreshToken,
                 "Bearer",
                 jwtProperties.accessTokenTtl().toSeconds());

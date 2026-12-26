@@ -6,3 +6,4 @@
 *.md
 docker-compose*.yml
 Dockerfile
+**/*.pem

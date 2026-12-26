@@ -19,6 +19,8 @@ flowchart LR
     expense --> expensedb[(expense_db)]
     auth -->|blacklists tokens| redis[(Redis)]
     gateway -->|checks blacklist, counts requests| redis
+    gateway -.->|fetches public keys| auth
+    expense -.->|fetches public keys| auth
     gateway -.->|finds services| eureka[discovery-server]
     auth -.->|registers| eureka
     expense -.->|registers| eureka
@@ -32,7 +34,7 @@ flowchart LR
 | `expense-service` | 8082 | Expenses and the approval workflow |
 | `common-security` | none | Library for issuing and verifying access tokens |
 
-expense-service never calls auth-service. The access token carries everything it needs to know about the caller: id, manager and permissions.
+expense-service calls auth-service only for the public keys that verify access tokens. The token itself carries everything else it needs to know about the caller: id, manager and permissions.
 
 ### Expense workflow
 
@@ -62,7 +64,7 @@ If port 5432 or 6379 is already in use, choose others: `POSTGRES_PORT=5433 REDIS
 `docker compose down` stops everything. Add `-v` to delete the data too.
 
 > [!WARNING]
-> The JWT secret, database password and demo users are public development defaults. Anywhere other than your own machine, set `JWT_SECRET` (at least 32 bytes), `DB_PASSWORD` and `SEED_DEMO_DATA=false`, for example in a `.env` file.
+> The database password and demo users are public development defaults. Anywhere other than your own machine, set `DB_PASSWORD` and `SEED_DEMO_DATA=false`, for example in a `.env` file, and [set a signing key](#signing-keys).
 
 ### Demo users
 
@@ -137,6 +139,21 @@ for i in {1..15}; do
 done
 ```
 
+## Signing keys
+
+Without configuration, auth-service generates a new key at every start. Access tokens from before a restart then stop working, but refresh tokens don't, so clients recover by refreshing. To keep the key, and to run several instances of auth-service, create one and set it:
+
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt-key.pem
+export JWT_PRIVATE_KEY="$(cat jwt-key.pem)"
+```
+
+To replace it, create a new key the same way and publish the old public key next to it, so existing tokens stay valid. Remove it again after 15 minutes, when they have all expired:
+
+```bash
+export JWT_PREVIOUS_PUBLIC_KEY="$(openssl pkey -in old-jwt-key.pem -pubout)"
+```
+
 ## API
 
 Errors are [RFC 7807](https://www.rfc-editor.org/rfc/rfc7807) problem details. Lists take `page` (from 0) and `size` (up to 100).
@@ -160,6 +177,10 @@ Errors are [RFC 7807](https://www.rfc-editor.org/rfc/rfc7807) problem details. L
 
 **Short access tokens, rotating refresh tokens.** Access tokens last 15 minutes and are verified without a database query. Refresh tokens last 7 days, work once, and are stored only as SHA-256 hashes. If a used one is presented again it may have been stolen, so every token descended from that login is revoked.
 
+**Only auth-service can issue tokens.** It signs them with a private RSA key (RS256) and publishes the public key as a JSON Web Key Set at `/.well-known/jwks.json`. A compromised expense-service could therefore not forge an admin's token, as it could with a shared secret. Each token names its key, so keys can be replaced without logging anyone out.
+
+**Caching the public keys.** The gateway and expense-service fetch them again every 5 minutes, or when a token names an unknown one. Those early fetches are at least 10 seconds apart, so made-up key ids can't flood auth-service. If it is down, the cached keys stay in use.
+
 **Locking the user's row during a refresh.** Locking only the presented token isn't enough: revoking a login's tokens could miss a new one that a simultaneous refresh is still inserting. Login, refresh, logout and disabling a user therefore all lock the user first.
 
 **A blacklist for logout.** A JWT stays valid until it expires, so logout puts its id in Redis for its remaining lifetime. If Redis is down, the gateway refuses requests with a token (503) instead of risking letting a revoked one through.
@@ -178,7 +199,7 @@ Errors are [RFC 7807](https://www.rfc-editor.org/rfc/rfc7807) problem details. L
 - `logout-all` revokes every refresh token, but only the access token it was called with. Other devices keep access until their access token expires.
 - An expense stays with the manager it was submitted to, even if the employee is reassigned.
 - Login attempts are limited per IP address as seen by the gateway, so clients behind one proxy or NAT share a limit. Under Docker Compose, every client can appear as the Docker network's own address.
-- Every service shares one signing secret (HS256). With RS256, only auth-service could issue tokens.
+- Services fetch the public keys over plain HTTP, so the network between them has to be trusted.
 
 ## Development
 

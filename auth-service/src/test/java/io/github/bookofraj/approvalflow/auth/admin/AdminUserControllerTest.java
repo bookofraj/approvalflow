@@ -16,7 +16,7 @@ import com.jayway.jsonpath.JsonPath;
 import io.github.bookofraj.approvalflow.auth.ApiIntegrationTest;
 import io.github.bookofraj.approvalflow.auth.user.UserRepository;
 import io.github.bookofraj.approvalflow.security.AuthUser;
-import io.github.bookofraj.approvalflow.security.JwtService;
+import io.github.bookofraj.approvalflow.security.JwtIssuer;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -39,7 +39,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 class AdminUserControllerTest extends ApiIntegrationTest {
 
     @Autowired
-    private JwtService jwtService;
+    private JwtIssuer jwtIssuer;
 
     @Autowired
     private UserRepository users;
@@ -232,7 +232,7 @@ class AdminUserControllerTest extends ApiIntegrationTest {
     private ResultActions performWithPermission(String permission, String method, String path) throws Exception {
         AuthUser user = new AuthUser(99L, "test@example.com", "Test", null, Set.of(), Set.of(permission));
         return mockMvc.perform(request(HttpMethod.valueOf(method), path)
-                .with(bearer(jwtService.issueAccessToken(user)))
+                .with(bearer(jwtIssuer.issueAccessToken(user)))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("""
                         {"email": "alice@approvalflow.dev", "name": "Alice", "password": "Password@123",

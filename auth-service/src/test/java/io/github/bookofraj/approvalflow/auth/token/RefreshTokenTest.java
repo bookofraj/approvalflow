@@ -12,7 +12,7 @@ import io.github.bookofraj.approvalflow.auth.admin.UserAdminService;
 import io.github.bookofraj.approvalflow.auth.user.RoleRepository;
 import io.github.bookofraj.approvalflow.auth.user.User;
 import io.github.bookofraj.approvalflow.auth.user.UserRepository;
-import io.github.bookofraj.approvalflow.security.JwtService;
+import io.github.bookofraj.approvalflow.security.JwtVerifier;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -47,7 +47,7 @@ class RefreshTokenTest extends ApiIntegrationTest {
     private UserAdminService userAdminService;
 
     @Autowired
-    private JwtService jwtService;
+    private JwtVerifier jwtVerifier;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -73,7 +73,7 @@ class RefreshTokenTest extends ApiIntegrationTest {
 
         String second = JsonPath.read(body, "$.refreshToken");
         assertThat(second).isNotEqualTo(first);
-        assertThat(jwtService.verifyAccessToken(JsonPath.read(body, "$.accessToken")).user().id())
+        assertThat(jwtVerifier.verifyAccessToken(JsonPath.read(body, "$.accessToken")).user().id())
                 .isEqualTo(user.getId());
         refresh(second).andExpect(status().isOk());
     }
@@ -175,7 +175,7 @@ class RefreshTokenTest extends ApiIntegrationTest {
 
         String body = refresh(token).andReturn().getResponse().getContentAsString();
 
-        assertThat(jwtService.verifyAccessToken(JsonPath.read(body, "$.accessToken")).user().roles())
+        assertThat(jwtVerifier.verifyAccessToken(JsonPath.read(body, "$.accessToken")).user().roles())
                 .containsExactly("FINANCE");
     }
 
