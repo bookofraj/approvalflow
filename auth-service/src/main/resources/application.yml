@@ -9,6 +9,13 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate # Flyway owns the schema
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2s # Fail quickly when Redis is down, instead of after Lettuce's default minute
+      repositories:
+        enabled: false # Redis is only used through StringRedisTemplate
 
 server:
   port: ${SERVER_PORT:8081}

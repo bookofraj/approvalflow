@@ -101,6 +101,20 @@ public class TokenService {
         return issueTokens(user, token.getFamilyId());
     }
 
+    /**
+     * Revokes the family of a refresh token, ending that one session.
+     *
+     * <p>A token that is unknown or belongs to someone else is ignored. Callers can't end another user's
+     * session, and can't find out whether a token exists.
+     */
+    @Transactional
+    public void revokeFamily(Long userId, String rawToken) {
+        users.lockById(userId);
+        refreshTokens.findByTokenHash(hash(rawToken))
+                .filter(token -> token.getUserId().equals(userId))
+                .ifPresent(token -> refreshTokens.revokeFamily(token.getFamilyId(), clock.instant()));
+    }
+
     /** Revokes every refresh token of a user, ending all their sessions once their access tokens expire. */
     @Transactional
     public void revokeAll(Long userId) {

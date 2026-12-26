@@ -15,7 +15,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, RedisTestConfiguration.class})
 @Testcontainers(disabledWithoutDocker = true)
 class AuthServiceApplicationTests {
 

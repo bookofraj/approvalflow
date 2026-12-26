@@ -18,7 +18,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 /** Base for tests that call the API through the real security chain, using the demo users. */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, RedisTestConfiguration.class})
 @Testcontainers(disabledWithoutDocker = true)
 public abstract class ApiIntegrationTest {
 

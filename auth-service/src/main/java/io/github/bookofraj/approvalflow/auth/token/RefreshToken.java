@@ -45,6 +45,10 @@ public class RefreshToken {
         this.expiresAt = expiresAt;
     }
 
+    public Long getUserId() {
+        return userId;
+    }
+
     public UUID getFamilyId() {
         return familyId;
     }

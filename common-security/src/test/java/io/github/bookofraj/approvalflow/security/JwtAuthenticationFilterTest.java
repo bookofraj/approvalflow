@@ -31,10 +31,13 @@ class JwtAuthenticationFilterTest {
 
     @Test
     void authenticatesValidTokenWithPermissionsAndRoles() throws Exception {
-        Authentication authentication = filterWithHeader("Bearer " + jwtService.issueAccessToken(MANAGER));
+        String token = jwtService.issueAccessToken(MANAGER);
+
+        Authentication authentication = filterWithHeader("Bearer " + token);
 
         assertThat(authentication.isAuthenticated()).isTrue();
         assertThat(authentication.getPrincipal()).isEqualTo(MANAGER);
+        assertThat(authentication.getDetails()).isEqualTo(jwtService.verifyAccessToken(token));
         assertThat(authentication.getAuthorities()).extracting(GrantedAuthority::getAuthority)
                 .containsExactlyInAnyOrder("EXPENSE_APPROVE", "ROLE_MANAGER");
     }

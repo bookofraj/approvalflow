@@ -20,6 +20,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  *
  * <p>A missing or invalid token leaves the request anonymous. The authorization rules then reject it
  * with 401 on protected endpoints, while public ones such as login keep working.
+ *
+ * <p>The principal is the {@link AuthUser}. The authentication's details hold the {@link VerifiedToken},
+ * which logout needs in order to revoke it.
  */
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
@@ -43,9 +46,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private void authenticate(String token) {
         try {
-            AuthUser user = jwtService.verifyAccessToken(token).user();
+            VerifiedToken verifiedToken = jwtService.verifyAccessToken(token);
+            AuthUser user = verifiedToken.user();
+            UsernamePasswordAuthenticationToken authentication =
+                    UsernamePasswordAuthenticationToken.authenticated(user, null, authorities(user));
+            authentication.setDetails(verifiedToken);
             SecurityContext context = SecurityContextHolder.createEmptyContext();
-            context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(user, null, authorities(user)));
+            context.setAuthentication(authentication);
             SecurityContextHolder.setContext(context);
         } catch (InvalidTokenException e) {
             logger.debug("Ignoring invalid access token", e);
