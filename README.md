@@ -1,5 +1,7 @@
 # ApprovalFlow
 
+[![Build](https://github.com/bookofraj/approvalflow/actions/workflows/build.yml/badge.svg)](https://github.com/bookofraj/approvalflow/actions/workflows/build.yml)
+
 An expense-approval system built as Spring Boot microservices. Employees submit expenses, their manager approves or rejects them, and finance pays the approved ones. Admins manage users and roles.
 
 The project focuses on three things: **authentication** (JWT access tokens with rotating refresh tokens), **authorization** (role-based permissions plus ownership checks) and **concurrency safety** (two people acting on the same expense or token at the same moment).

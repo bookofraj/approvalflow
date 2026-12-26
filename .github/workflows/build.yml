@@ -1,0 +1,72 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A newer push makes the older run of the same branch pointless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: maven
+
+      - name: Build and run all tests
+        run: ./mvnw -B -ntp clean verify
+
+      # The Testcontainers tests skip themselves when Docker is missing, which would look like a pass.
+      - name: Fail if any test was skipped
+        run: |
+          if grep -lE '<testsuite [^>]*skipped="[1-9]' ./*/target/surefire-reports/TEST-*.xml; then
+            echo "::error::The test classes listed above were skipped"
+            exit 1
+          fi
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: '*/target/surefire-reports/'
+
+  smoke-test:
+    name: Docker Compose smoke test
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start the whole system
+        run: docker compose up --build -d --wait
+
+      - name: Log in and submit an expense through the gateway
+        run: |
+          api=http://localhost:8080/api
+          # Retried, because the gateway answers 503 until it has found the services.
+          token=$(curl -sS --fail --retry 10 --retry-delay 3 "$api/auth/login" \
+            -H 'Content-Type: application/json' \
+            -d '{"email":"alice@approvalflow.dev","password":"Password@123"}' | jq -er .accessToken)
+          curl -sS --fail --retry 10 --retry-delay 3 "$api/expenses" \
+            -H "Authorization: Bearer $token" -H 'Content-Type: application/json' \
+            -d '{"title":"Smoke test","amount":1.50}' | jq -e '.status == "SUBMITTED"'
+
+      - name: Show container logs
+        if: failure()
+        run: docker compose logs
