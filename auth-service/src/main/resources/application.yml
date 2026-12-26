@@ -26,6 +26,13 @@ management:
       exposure:
         include: health
 
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+  instance:
+    prefer-ip-address: true # Host names often can't be resolved from other machines or containers
+
 jwt:
   # Insecure default for local development only. Always set JWT_SECRET anywhere else.
   secret: ${JWT_SECRET:local-development-only-secret-do-not-deploy}

@@ -1,0 +1,4 @@
+# Added to the main application.yml: tests don't need a registry.
+eureka:
+  client:
+    enabled: false

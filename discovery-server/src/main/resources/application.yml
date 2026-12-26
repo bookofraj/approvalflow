@@ -1,0 +1,21 @@
+spring:
+  application:
+    name: discovery-server
+
+server:
+  port: ${SERVER_PORT:8761}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+eureka:
+  client:
+    # This is the only registry, so there is no other one to register with or copy from.
+    register-with-eureka: false
+    fetch-registry: false
+  instance:
+    # Matches the host in the default registry URL. Otherwise the server takes itself for a second one to copy to.
+    hostname: localhost
