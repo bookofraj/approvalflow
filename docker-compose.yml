@@ -1,5 +1,23 @@
-# Local infrastructure. Credentials are development defaults; override them in .env.
+# The whole system: docker compose up --build
+# Only the infrastructure, for running the apps from an IDE: docker compose up -d postgres redis
+# Credentials and JWT_SECRET are development defaults; override them in .env.
 name: approvalflow
+
+x-app: &app
+  restart: on-failure
+
+x-app-environment: &app-environment
+  EUREKA_URL: http://discovery-server:8761/eureka/
+  # Look for new instances every 5 seconds instead of 30, so the system is usable soon after it starts.
+  EUREKA_CLIENT_REGISTRYFETCHINTERVALSECONDS: 5
+  SPRING_CLOUD_LOADBALANCER_CACHE_TTL: 5s
+  JWT_SECRET: ${JWT_SECRET:-local-development-only-secret-do-not-deploy}
+
+x-app-healthcheck: &app-healthcheck
+  interval: 5s
+  timeout: 3s
+  retries: 5
+  start_period: 90s
 
 services:
   postgres:
@@ -8,7 +26,7 @@ services:
       POSTGRES_USER: ${DB_USERNAME:-approvalflow}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-approvalflow}
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
@@ -23,12 +41,94 @@ services:
   redis:
     image: redis:7-alpine
     ports:
-      - "127.0.0.1:6379:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 10
+
+  discovery-server:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE: discovery-server
+    environment:
+      EUREKA_SERVER_RESPONSECACHEUPDATEINTERVALMS: 5000
+    ports:
+      - "127.0.0.1:8761:8761"
+    healthcheck:
+      <<: *app-healthcheck
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8761/actuator/health"]
+
+  # auth-service and expense-service publish no ports, so they can only be reached through the gateway.
+  auth-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE: auth-service
+    environment:
+      <<: *app-environment
+      DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      DB_USERNAME: ${DB_USERNAME:-approvalflow}
+      DB_PASSWORD: ${DB_PASSWORD:-approvalflow}
+      REDIS_HOST: redis
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-true}
+      SEED_PASSWORD: ${SEED_PASSWORD:-Password@123}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      <<: *app-healthcheck
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8081/actuator/health"]
+
+  expense-service:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE: expense-service
+    environment:
+      <<: *app-environment
+      DB_URL: jdbc:postgresql://postgres:5432/expense_db
+      DB_USERNAME: ${DB_USERNAME:-approvalflow}
+      DB_PASSWORD: ${DB_PASSWORD:-approvalflow}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      discovery-server:
+        condition: service_healthy
+    healthcheck:
+      <<: *app-healthcheck
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8082/actuator/health"]
+
+  api-gateway:
+    <<: *app
+    build:
+      context: .
+      args:
+        MODULE: api-gateway
+    environment:
+      <<: *app-environment
+      REDIS_HOST: redis
+    ports:
+      - "127.0.0.1:8080:8080"
+    depends_on:
+      redis:
+        condition: service_healthy
+      auth-service:
+        condition: service_healthy
+      expense-service:
+        condition: service_healthy
+    healthcheck:
+      <<: *app-healthcheck
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:8080/actuator/health"]
 
 volumes:
   postgres-data:
